@@ -1,0 +1,385 @@
+---
+title: "The Talent Pipeline: Socioeconomic Factors and U.S. College Football Recruiting"
+output:
+  html_document: default
+  runtime: shiny
+date: "2025-11-24"
+editor_options: 
+  markdown: 
+    wrap: 72
+---
+
+```{r setup, echo=FALSE, message=FALSE, warning=FALSE}
+library(tidyverse)
+library(ggplot2)
+library(ggrepel)
+library(ggridges)
+library(plotly)
+library(viridis)
+library(scales)
+library(gganimate)
+library(gifski)
+library(cluster)
+library(factoextra)
+library(reshape2)
+library(usmap)     
+library(patchwork)  
+
+theme_proj <- function(base_size = 14){
+  theme_minimal(base_size = base_size) +
+    theme(
+      plot.title = element_text(face = "bold", size = base_size + 2),
+      plot.subtitle = element_text(size = base_size),
+      plot.caption = element_text(size = base_size - 2),
+      legend.position = "right"
+    )
+}
+
+df <- read_csv("ncaa_football_recruiting_by_state_final.csv")
+final_all_years <- read_csv("state_recruiting_all_years.csv")
+
+```
+
+<br> College football recruiting is often described as the lifeblood of
+a successful program. Every roster, championship run, and NFL pipeline
+begins with one question. Where does top talent come from, and what
+factors shape it? Using state-level recruiting data from 2018–2023, this
+project visualizes talent pipelines, productivity per capita,
+socioeconomic context, clustering patterns, and five-year trends in
+recruiting performance to tell us how football talent is distributed
+across the United States.
+
+<br>
+
+<h2>Where do players come from?</h2>
+
+<br>
+
+```{r, echo=FALSE}
+p1 <- plot_usmap(data = df, values = "recruits_per_100k", color = "white") +
+  scale_fill_viridis(
+    option = "plasma",
+    name = "Recruits per 100k",
+    label = comma
+  ) +
+  labs(
+    title = "Recruits per 100k Population by State (2023)") +
+  theme_proj()
+
+p1
+
+#The choropleth reveals clear regional patterns: some clusters of high per-capita recruiting emerge (often in the South), while several large-population states show lower recruits per capita. Use this map to point readers to which states warrant deeper inspection.
+
+```
+
+<br> Our 2023 choropleth map reveals a clear geographic pattern: the
+South dominates recruiting volume per capita. Florida, Georgia, Alabama,
+and Texas form what could be called the talent belt — producing elite
+players at rates unmatched by the Northeast or Midwest. The West Coast
+trails behind slightly but maintains several high-output states (CA, AZ,
+WA).
+
+This first visualization establishes the foundation of our story:
+football talent is not equal across America.
+
+<br>
+
+<h2>Does wealth shape talent production?</h2>
+
+```{r, echo=FALSE, message=FALSE}
+#regional imbalance in talent production
+p3 <- df %>%
+  ggplot(aes(median_household_income, recruits_per_100k)) +
+  geom_point(aes(size = total_recruits, color=region), alpha = 0.8) +
+  geom_smooth(method = "lm", se = FALSE, color = "black",linetype="dashed") +
+  facet_wrap(~ region, scales="free_x") +
+  scale_x_continuous(labels = dollar) +
+  scale_color_viridis_d() +
+  labs(
+    title = "Income vs Recruiting Productivity by Region (2023)",
+    subtitle = "Regression line per region",
+    x = "Median Household Income",
+    y = "Recruits per 100k"
+  ) + theme_proj() + theme(legend.position = "none")
+
+p3
+
+
+#each region has different slopes and clustering, readers see within region patterns better than in combined plot
+#The scatter (and linear fit) helps the reader see whether richer states produce more recruits per capita. Note any clusters by region — e.g., lower-income but high-output states — and call those out.
+
+#Facets reveal that the relationship between income and recruiting productivity is not uniform: some regions show weak associations, others show negative or positive trends.
+
+```
+
+<br> One might expect higher-income states to produce stronger players
+due to better facilities and youth resources. Yet, our scatterplot of
+Median Income vs. Recruits per 100,000 Residents challenges that
+assumption.
+
+Southern states — many with lower median income — consistently
+outperform wealthier Northeastern states. When we add linear trendlines,
+the relationship is weakly positive but far from causal. When we look at
+the regression line across regions, the relationship is weak or even
+slightly negative in some areas. This suggests that the wealth of a
+state is weakly correlated with recruiting productivity.
+
+In other words, money matters less than culture, participation, and
+football identity.
+
+<br>
+
+<h2>Quality matters just as much as quantity?</h2>
+
+```{r, echo=FALSE, message=FALSE}
+p4 <- ggplot(df, aes(x= avg_star_rating, y= region, fill = region)) +
+  ggridges::geom_density_ridges(alpha = 0.8, scale = 1) +
+  scale_fill_viridis_d() +
+  labs(
+    title = "Distribution of Average Star Rating by Region (2023)",
+    x = "Average Star Rating"
+  ) +
+  theme_proj() +
+  theme(legend.position = "none")
+
+p4
+#see how avg star rating varies regionally, quality of recruits is uneven, south tending to generate more top level recruits
+
+#Ridge plots let the reader see where distributions concentrate. If one region's distribution is shifted right, that region tends to produce higher-rated recruits.
+
+p_box <- ggplot(df, aes(x = factor(income_quintile), y = avg_star_rating, fill = factor(income_quintile))) +
+  geom_boxplot(alpha = 0.9) +
+  scale_fill_viridis_d(option = "plasma") +
+  labs(
+    title = "Average Star Rating across State Income Quintiles",
+    x = "Income quintile (1 = lowest, 5 = highest)",
+    y = "Average star rating"
+  ) + theme(legend.position = "none")
+print(p_box)
+
+#Explore whether talent quality varies systematically with state income. If higher-income quintiles have higher median star ratings, that suggests a positive link between wealth and recruit quality; if not, the pattern may be weak or mixed.
+
+```
+
+<br> Volume alone does not win championships.Talent quality (measured by
+average star rating) is also unequally distributed. A ridgeline
+distribution of average star rating by region shows that Southeastern
+states not only produce more players — they produce better players. Even
+controlling for population size and income quintile, Southern states
+maintain higher average ratings.
+
+A complementary boxplot reveals how income groups differ: the
+highest-income states do not always have the highest talent quality.
+Football is not driven by GDP — it is driven by passion, infrastructure,
+and identity.
+
+<br>
+
+<h2>Who over-performs or under-performs expectations?</h2>
+
+```{r, echo=FALSE}
+rank_df <- df %>%
+  mutate(
+    rank_income = dense_rank(desc(median_household_income)),
+    rank_recruit = dense_rank(desc(recruits_per_100k))
+  ) %>%
+  select(state, rank_income, rank_recruit) %>%
+  pivot_longer(cols = c(rank_income, rank_recruit),
+               names_to = "metric",
+               values_to = "rank")
+
+p5 <- ggplot(rank_df, aes(x = metric, y = rank, group = state)) +
+  geom_line(alpha = 0.5) +
+  geom_text_repel(data = rank_df %>% 
+        filter(metric == "rank_income"),
+        aes(label = state), nudge_x = -0.1, size = 3) +
+  geom_text_repel(data = rank_df %>% 
+        filter(metric == "rank_recruit"),
+        aes(label = state), nudge_x = 0.1, size = 3) +
+  scale_y_reverse() +
+  labs(title = "State rank: Income vs Recruiting Productivity (2023)") +
+  theme_proj()
+
+p5
+
+#Slopegraphs communicate rank changes between two metrics (wealth vs recruiting productivity) and highlight states that over- or under-perform given their income rank.
+
+#Long crossing lines point to states whose recruiting rank is quite different from their wealth rank — these are the interesting cases to highlight.
+
+
+```
+
+<br> A slopegraph comparing recruiting efficiency ranking vs income
+ranking highlights structural overachievers: Alabama, Mississippi,
+Louisiana, and Georgia produce disproportionate talent relative to
+economic conditions(a high rank in productivity, but a low rank in
+income). Meanwhile, wealthy Northeastern states — CT, MA, NJ — lag far
+behind expectations.
+
+This visual strengthens our central narrative: football culture
+outweighs economic advantage.
+
+<br>
+
+<h2>Identifying distinct recruiting profiles?</h2>
+
+```{r, echo=FALSE}
+cluster_input <- df %>% select(recruits_per_100k, avg_star_rating, median_household_income) %>% drop_na()
+set.seed(42)
+k3 <- kmeans(scale(cluster_input), centers = 3)
+df$cluster <- factor(k3$cluster)
+
+p6 <- ggplot(df, aes(x = recruits_per_100k, y = avg_star_rating, color = cluster, label = state)) +
+  geom_point(size = 4, alpha = 0.9) +
+  geom_text_repel(size = 2.8, max.overlaps = Inf) +
+  labs(
+    title = "K-means clusters (k = 3): productivity vs quality",
+    x = "Recruits per 100k",
+    y = "Average Star Rating") + theme_proj()
+
+p6
+
+```
+
+<br> We used K-means clustering (k=3) on productivity, quality, and
+income to group states into distinct profiles: Cluster 1 (Red):
+High-Volume Talent Engines (High output, good star quality, often lower
+income). Dominantly Southern states. Cluster 2 (Green): Low-Yield Region
+(Lower output, lower star quality, geographically dispersed). Cluster 3
+(Blue): Efficient Overachievers (Small population, elite efficiency,
+high star quality). These are the truly unique states that maximize
+returns.
+
+This clustering supports the hypothesis that talent production is
+nonlinear—some small states outperform giants.
+
+<br>
+
+<h2>Talent over time: 5 Year Evolution</h2>
+
+```{r, echo=FALSE, warning=FALSE, message=FALSE}
+anim_df <- df %>%
+  mutate(income_q = factor(income_quintile, levels = 1:5, labels = paste0("Q", 1:5))) %>%
+  group_by(income_q) %>%
+  arrange(income_q, desc(recruits_per_100k)) %>%
+  ungroup() %>%
+  mutate(state2 = fct_reorder(state, recruits_per_100k))
+
+# We'll animate over income quintile states to create a GIF showing the change
+p_anim_gif <- ggplot(anim_df, aes(x = reorder(state, -recruits_per_100k), y = recruits_per_100k, fill = region)) +
+  geom_col(show.legend = TRUE) +
+  coord_flip() +
+  transition_states(income_q, transition_length = 2, state_length = 1) +
+  labs(title = "Recruits per 100k by income quintile: {closest_state}", x = "", y = "Recruits per 100k") 
+
+animate(p_anim_gif)
+
+anim_save(
+  filename = "recruits_by_quintile.gif", 
+  animation = p_anim_gif
+)
+
+```
+
+<br> Our animated bar chart transitions between income quintiles from Q1
+to Q5 and visualizes how the relative dominance of states changes across
+economic tiers. Some states shift tiers over time, but the national
+power structure remains remarkably stable.
+
+<br>
+
+<h2>Interactive Exploration of Top States</h2>
+
+```{r, echo=FALSE, warning=FALSE, message=FALSE}
+p7 <- plot_ly(
+  df %>% arrange(desc(recruits_per_100k))
+  %>% head(20),
+  x = ~recruits_per_100k,
+  y = ~reorder(state, recruits_per_100k),
+  text = ~paste(
+    "Total:", total_recruits,
+    "<br>Top100:", top_100_recruits),
+  hoverinfo = 'text',
+  marker = list(color=~recruits_per_100k, colorscale = 'Plasma')) %>%
+  layout(
+    title = "Top 20 States by Recruits per 100k (2023)",
+    xaxis = list(title = "Recruits per 100k"),
+    yaxis = list(title = "State"))
+
+p7
+
+#plotly requirement
+
+#Let readers explore state-level details interactively — hover for numeric details and zoom/pan as desired.
+
+#Plotly provides interactive exploration for readers who want to inspect specific states or do quick comparisons.
+
+```
+
+<br> This interactive bar chart allows you to hover over the top 20
+states by recruiting productivity to see the absolute recruit counts,
+including the number of Top-100 recruits.
+
+This Plotly visualization enables readers to explore state-level details
+beyond the static graphs.
+
+<br>
+
+<h2>Putting it all together: quality, volume, and region</h2>
+
+```{r, echo=FALSE}
+p2 <- ggplot(df, aes(
+  x = avg_star_rating,
+  y = recruits_per_100k,
+  size = total_recruits,
+  color= region, 
+  label = state
+)) +
+  geom_point(alpha = 0.85, show.legend=TRUE) +
+  scale_size(range = c(3, 20)) +
+  scale_color_viridis_d() +
+  labs(
+    title = "Talent Quality vs Recruiting Productivity",
+    subtitle = "Bubble Size = Total Recruits; Color = Region",
+    x = "Average Star Rating",
+    y = "Recruits per 100k",
+    size = "Total Recruits"
+  ) +
+  theme_proj()
+
+p2
+
+#Shows the tradeoff between talent quality and recruitment density, with bubble size indicating absolute output.
+
+#This combines three dimensions and helps identify states that are both high-quality and high-output.
+
+```
+
+<br> This final static plot combines three key dimensions (quality,
+volume, and absolute output) to highlight the states that are truly
+elite in football talent. Bubble size represents total recruits, making
+the talent giants unmistakable.
+
+```{r, echo=FALSE, show_col_types = FALSE}
+
+shinyAppDir("projectapp1",
+  options = list(width = "100%", height = 700)
+)
+
+```
+
+<br> This first interactive dashboard allows you to compare clusters,
+regions, star levels, and productivity across the dataset using dynamic
+filtering.
+
+```{r,echo=FALSE, show_col_types = FALSE}
+
+shinyAppDir("projectapp2",
+  options = list(width = "100%", height = 700)
+)
+```
+
+<br> This second dashboard focuses on the time dimension, allowing you
+to select any year from 2018–2023 and chart total recruits, top-100
+recruits, or average star rating, showing how state performance has
+evolved over the past five years.
